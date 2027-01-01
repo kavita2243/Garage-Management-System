@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parking garage</title>
+<style>
+:root{color-scheme:light;--bg:#e9ebe8;--card:#fff;--ink:#1d2421;--free:#1f7a4d;--busy:#a8322a;--line:#f2b705}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1b1f1d;--card:#272d2a;--ink:#eef1ef;--free:#5fd39a;--busy:#ff8a80}}
+body{margin:0 auto;max-width:44rem;padding:1rem;background:var(--bg);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
+h1{border-bottom:6px solid var(--line)}
+input,button,select{font:inherit;padding:.5rem}
+form{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}
+#spots{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.5rem}
+.spot{background:var(--card);border-top:4px solid var(--free);padding:.5rem}
+.spot.OCCUPIED{border-color:var(--busy)}
+</style>
+</head>
+<body>
+<h1>Parking garage</h1>
+<form id="in"><input id="plate" placeholder="License plate" required maxlength="15">
+<select id="spot"></select><button>Check in</button></form>
+<p id="msg" role="status"></p>
+<label><input type="checkbox" id="freeOnly"> Show free spots only</label>
+<div id="spots"></div>
+<script>
+const $ = id => document.getElementById(id);
+const name = s => `Floor ${s.floor}, ${s.bay}${s.spotNumber}`;
+async function api(url, body) {
+  const res = await fetch('/api' + url, body && {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || 'Request failed');
+  return data;
+}
+async function load() {
+  const [spots, sessions] = await Promise.all([api('/spots'), api('/sessions/active')]);
+  $('spot').replaceChildren(new Option('First free spot', ''),
+    ...spots.filter(s => s.status === 'AVAILABLE').map(s => new Option(name(s), s.id)));
+  $('spots').replaceChildren(...spots.filter(s => !$('freeOnly').checked || s.status === 'AVAILABLE').map(s => {
+    const car = sessions.find(x => x.spotId === s.id);
+    const el = document.createElement('div');
+    el.className = 'spot ' + s.status;
+    const title = document.createElement('strong'), info = document.createElement('div');
+    title.textContent = name(s);
+    info.textContent = car ? `${car.licensePlate}, in at ${new Date(car.checkInAt).toLocaleTimeString()}` : s.status === 'AVAILABLE' ? 'Free' : 'Occupied';
+    el.append(title, info);
+    if (car) {
+      const b = document.createElement('button');
+      b.textContent = 'Check out';
+      b.onclick = () => act('/check-outs', {licensePlate: car.licensePlate}, 'Checked out');
+      el.append(b);
+    }
+    return el;
+  }));
+}
+async function act(url, body, done) {
+  try { const s = await api(url, body); $('msg').textContent = `${done} ${s.licensePlate}`; $('plate').value = ''; }
+  catch (e) { $('msg').textContent = e.message; }
+  await load();
+}
+$('in').onsubmit = e => { e.preventDefault(); act('/check-ins', {licensePlate:$('plate').value, spotId:$('spot').value || null}, 'Checked in'); };
+$('freeOnly').onchange = load;
+load();
+</script>
+<h2>Manage layout</h2>
+<form id="layout">
+  <select id="edit" aria-label="Spot to edit"></select>
+  <input id="floor" type="number" min="1" placeholder="Floor" required>
+  <input id="bay" placeholder="Bay" required maxlength="5">
+  <input id="num" type="number" min="1" placeholder="Spot number" required>
+  <button>Save spot</button>
+  <button type="button" id="del">Delete spot</button>
+</form>
+<script>
+let layout = [];
+async function loadLayout() {
+  layout = await api('/spots');
+  $('edit').replaceChildren(new Option('New spot', ''), ...layout.map(s => new Option(name(s), s.id)));
+}
+async function change(method, body) {
+  const id = $('edit').value;
+  const res = await fetch('/api/spots' + (id ? '/' + id : ''), {
+    method, headers: {'Content-Type': 'application/json'}, body: body && JSON.stringify(body)
+  });
+  $('msg').textContent = res.ok ? 'Layout updated' : (await res.json()).detail || 'Check the values';
+  if (res.ok) $('layout').reset();
+  await loadLayout();
+  await load();
+}
+$('edit').onchange = () => {
+  const s = layout.find(x => x.id == $('edit').value);
+  if (!s) return $('layout').reset();
+  $('floor').value = s.floor; $('bay').value = s.bay; $('num').value = s.spotNumber;
+};
+$('layout').onsubmit = e => {
+  e.preventDefault();
+  change($('edit').value ? 'PUT' : 'POST',
+    {floor: +$('floor').value, bay: $('bay').value.trim().toUpperCase(), spotNumber: +$('num').value});
+};
+$('del').onclick = () => { if ($('edit').value) change('DELETE'); };
+loadLayout();
+</script>
+</body>
+</html>

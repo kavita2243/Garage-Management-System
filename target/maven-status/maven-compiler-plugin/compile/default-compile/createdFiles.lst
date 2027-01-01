@@ -1,0 +1,12 @@
+com\example\garage\GarageController$SpotRequest.class
+com\example\garage\GarageController$CheckOutRequest.class
+com\example\garage\GarageController.class
+com\example\garage\ParkingSpot.class
+com\example\garage\GarageService.class
+com\example\garage\GarageController$CheckInRequest.class
+com\example\garage\GarageApplication.class
+com\example\garage\ApiExceptionHandler.class
+com\example\garage\SpotRepository.class
+com\example\garage\SessionRepository.class
+com\example\garage\ParkingSession.class
+com\example\garage\SpotStatus.class
